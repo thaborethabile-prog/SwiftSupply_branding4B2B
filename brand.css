@@ -1,0 +1,58 @@
+.brand {
+  gap: 9px;
+  letter-spacing: 0;
+}
+
+.brand-logo {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.brand-name {
+  color: #42566a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.05px;
+  text-transform: uppercase;
+}
+
+.white-swatch {
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #dfe3df;
+}
+
+.handle,
+.mug {
+  --ceramic: #fff;
+}
+
+.mug-wall {
+  background: linear-gradient(90deg, #e4e4e0 0%, #fafafa 12%, #fff 34%, #fdfdfd 62%, #e8e8e4 100%);
+}
+
+.mug-top {
+  background: linear-gradient(180deg, #fff, #f2f2ef 85%);
+}
+
+.mug-interior {
+  background: linear-gradient(180deg, #e2e2de, #fff 85%);
+}
+
+.mug-base {
+  background: linear-gradient(#fff, #deded9);
+}
+
+@media (max-width: 680px) {
+  .brand-logo {
+    width: 35px;
+    height: 35px;
+  }
+
+  .brand-name {
+    font-size: 10px;
+    letter-spacing: 0.9px;
+  }
+}
