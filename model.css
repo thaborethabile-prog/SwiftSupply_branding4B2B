@@ -1,0 +1,1 @@
+.scene model-viewer{position:absolute;inset:4px 0 25px;width:100%;height:calc(100% - 29px);--poster-color:transparent;--progress-bar-color:#66806d;z-index:2;background:transparent}.scene model-viewer::part(default-progress-bar){height:2px}.mug-wrap{z-index:1}
