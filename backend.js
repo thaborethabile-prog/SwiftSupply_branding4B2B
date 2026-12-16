@@ -353,7 +353,7 @@
     const email = String(form.get('email') || '').trim();
     const quantity = Math.max(MINIMUM_ORDER, Number(form.get('quantity')) || MINIMUM_ORDER);
     if (quantity < MINIMUM_ORDER) return setStatus(quoteStatus, `The minimum order is ${MINIMUM_ORDER} mugs.`, true);
-    const submit = document.querySelector('.submit-order');
+    const submit = event.currentTarget.querySelector('.submit-order');
     if (quoteBusy) return;
     quoteBusy = true;
     submit.disabled = true;
@@ -399,6 +399,8 @@
     await supabaseClient.auth.signOut();
     currentUser = null;
     profileData = {};
+    savedDesignId = null;
+    setDesignSaved(false);
     updateAccountButton();
     accountDialog.close();
     showToast('You have signed out.');
