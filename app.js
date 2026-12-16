@@ -158,27 +158,35 @@ function stampPlacement(ctx, logo, placement, placementFaces, dimensions) {
   faces.forEach(([axis, direction]) => stampSurface(ctx, logo, axis, direction, ...dimensions));
 }
 
+function createPrintTextureDataURL() {
+  if (!glbData) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = glbData.image.width; canvas.height = glbData.image.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(glbData.image, 0, 0);
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = selectedColor; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.globalCompositeOperation = 'source-over';
+  const logo = makeLogoCanvas(logoImage);
+  const dimensions = [0.39, 0.27];
+  const placementFaces = {
+    front: [['z', 1]], back: [['z', -1]], left: [['x', -1]], right: [['x', 1]],
+    frontBack: [['z', 1], ['z', -1]], leftRight: [['x', -1], ['x', 1]]
+  };
+  stampPlacement(ctx, logo, selectedPlacement, placementFaces, dimensions);
+  if (secondaryImage) stampPlacement(ctx, makeLogoCanvas(secondaryImage), secondaryPlacement, placementFaces, dimensions);
+  return canvas.toDataURL('image/png');
+}
+
+async function applyPrintTextureTo(viewer, textureData) {
+  const texture = await viewer.createTexture(textureData);
+  const baseTexture = viewer.model?.materials?.[0]?.pbrMetallicRoughness.baseColorTexture;
+  if (!baseTexture) throw new Error('The mug material has no base colour texture.');
+  baseTexture.setTexture(texture);
+}
+
 async function renderPrintTexture() {
   if (!modelLoaded || !glbData) return false;
   try {
-    const canvas = document.createElement('canvas');
-    canvas.width = glbData.image.width; canvas.height = glbData.image.height;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(glbData.image, 0, 0);
-    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = selectedColor; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.globalCompositeOperation = 'source-over';
-    const logo = makeLogoCanvas(logoImage);
-    const dimensions = [0.39, 0.27];
-    const placementFaces = {
-      front: [['z', 1]], back: [['z', -1]], left: [['x', -1]], right: [['x', 1]],
-      frontBack: [['z', 1], ['z', -1]], leftRight: [['x', -1], ['x', 1]]
-    };
-    stampPlacement(ctx, logo, selectedPlacement, placementFaces, dimensions);
-    if (secondaryImage) stampPlacement(ctx, makeLogoCanvas(secondaryImage), secondaryPlacement, placementFaces, dimensions);
-    const texture = await cupModel.createTexture(canvas.toDataURL('image/png'));
-    const material = cupModel.model?.materials?.[0];
-    const baseTexture = material?.pbrMetallicRoughness.baseColorTexture;
-    if (!baseTexture) throw new Error('The mug material has no base colour texture.');
-    baseTexture.setTexture(texture);
+    await applyPrintTextureTo(cupModel, createPrintTextureDataURL());
     return true;
   } catch (error) { console.error(error); showToast('Could not apply the print texture to this model.'); return false; }
 }
@@ -211,8 +219,8 @@ function updatePlacementControls() {
 function scheduleTexture() {
   clearTimeout(refreshTimer);
   const status = document.querySelector('#placement-status');
-  if (!modelLoaded || !glbData) { status.textContent = `Loading print area for ${placementNames[selectedPlacement]}…`; return; }
-  status.textContent = `Applying ${placementNames[selectedPlacement]}…`;
+  if (!modelLoaded || !glbData) { status.textContent = `Loading print area for ${placementNames[selectedPlacement]}â€¦`; return; }
+  status.textContent = `Applying ${placementNames[selectedPlacement]}â€¦`;
   refreshTimer = setTimeout(async () => {
     const applied = await renderPrintTexture();
     status.textContent = applied ? getPlacementSummary() : 'Print could not be applied';
@@ -222,10 +230,12 @@ function scheduleTexture() {
 cupModel.src = window.CUP_MODEL_DATA;
 cupModel.addEventListener('load', async () => {
   modelLoaded = true; mugWrap.hidden = true;
+  updateExportControls();
   try {
     glbData = await readGlb();
     const applied = await renderPrintTexture();
     document.querySelector('#placement-status').textContent = applied ? getPlacementSummary() : 'Print could not be applied';
+    updateExportControls();
   }
   catch (error) { console.error(error); showToast('Could not prepare the model texture.'); }
 });
@@ -247,7 +257,7 @@ async function setPrimaryArtwork(file) {
   secondFileInput.disabled = false;
   secondUploadLabel.classList.remove('disabled');
   secondUploadLabel.setAttribute('aria-disabled', 'false');
-  document.querySelector('#second-upload-hint').textContent = 'Optional · choose a different side';
+  document.querySelector('#second-upload-hint').textContent = 'Optional Â· choose a different side';
   scheduleTexture();
   showToast('Logo wrapped onto the cup surface.');
 }
@@ -266,6 +276,7 @@ secondFileInput.addEventListener('change', async e => {
   document.querySelector('#second-upload-hint').textContent = file.name;
   document.querySelector('#second-design-panel').hidden = false;
   updatePlacementControls();
+  updateExportControls();
   cupModel.cameraOrbit = `${placementAngles[selectedPlacement]}deg 75deg 2.2m`;
   scheduleTexture();
   showToast(pairedPlacement === selectedPlacement ? 'Second design added on a separate side.' : 'Second design added. Paired placements are disabled.');
@@ -276,8 +287,9 @@ document.querySelector('#remove-second-design').addEventListener('click', () => 
   secondFileInput.value = '';
   document.querySelector('#second-design-panel').hidden = true;
   document.querySelector('#second-upload-title').textContent = 'Add a different design for another side';
-  document.querySelector('#second-upload-hint').textContent = 'Optional · choose a different side';
+  document.querySelector('#second-upload-hint').textContent = 'Optional Â· choose a different side';
   updatePlacementControls();
+  updateExportControls();
   scheduleTexture();
 });
 uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
@@ -295,6 +307,7 @@ document.querySelectorAll('.swatch').forEach(button => button.addEventListener('
 document.querySelectorAll('.segmented button').forEach(button => button.addEventListener('click', () => {
   selectedPlacement = button.dataset.placement;
   updatePlacementControls();
+  updateExportControls();
   cupModel.cameraOrbit = `${placementAngles[selectedPlacement]}deg 75deg 2.2m`;
   scheduleTexture();
 }));
@@ -302,6 +315,7 @@ document.querySelectorAll('.secondary-side-options [data-secondary-placement]').
   if (!secondaryImage || button.dataset.secondaryPlacement === selectedPlacement) return;
   secondaryPlacement = button.dataset.secondaryPlacement;
   updatePlacementControls();
+  updateExportControls();
   cupModel.cameraOrbit = `${placementAngles[secondaryPlacement]}deg 75deg 2.2m`;
   scheduleTexture();
 }));
@@ -325,11 +339,368 @@ function updateEstimate() {
   const quantity = Math.max(20, Number(quantityInput.value) || 20); quantityInput.value = quantity;
   const unit = quantity >= 100 ? 92 : quantity >= 50 ? 108 : 125;
   document.querySelector('#estimate').textContent = `R${(unit * quantity).toLocaleString('en-ZA')}`;
-  document.querySelector('#unit-estimate').textContent = `R${unit} / mug · estimated`;
+  document.querySelector('#unit-estimate').textContent = `R${unit} / mug Â· estimated`;
 }
 quantityInput.addEventListener('input', updateEstimate);
-document.querySelector('#order-form').addEventListener('submit', e => { e.preventDefault(); document.querySelector('#order-dialog').close(); showToast('Thanks — your bulk quote request is ready.'); });
+document.querySelector('#order-form').addEventListener('submit', e => {
+  e.preventDefault();
+  document.querySelector('#quote-submit-status').textContent = 'This request has not been sent or saved. Online quote submission is coming in a later phase.';
+});
 document.querySelector('#close-dialog').addEventListener('click', () => document.querySelector('#order-dialog').close());
 updateEstimate();
 updatePlacementControls();
 document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.preview-card').classList.remove('expanded'); });
+
+const studioPage = document.querySelector('#studio');
+const catalogPage = document.querySelector('#catalog-view');
+const navToggle = document.querySelector('#nav-toggle');
+const primaryNav = document.querySelector('#primary-nav');
+const catalogData = window.SWIFT_CATALOG;
+const exportModel = document.querySelector('#export-model');
+const exportActions = document.querySelector('#export-actions');
+const exportAllButton = document.querySelector('#download-all-mockups');
+const exportStatus = document.querySelector('#export-status');
+let exportModelLoaded = false;
+let exportModelPromise = null;
+let exportingMockups = false;
+
+const printSideLabels = { front: 'Front', back: 'Back', left: 'Left side', right: 'Right side' };
+
+function getExportViews() {
+  const sides = selectedPlacement === 'frontBack' ? ['front', 'back']
+    : selectedPlacement === 'leftRight' ? ['left', 'right']
+    : [selectedPlacement];
+  if (secondaryImage) sides.push(secondaryPlacement);
+  return [...new Set(sides)].map(side => ({
+    side,
+    label: printSideLabels[side],
+    angle: placementAngles[side]
+  }));
+}
+
+function updateExportControls() {
+  const views = getExportViews();
+  const ready = modelLoaded && !!glbData;
+  exportActions.innerHTML = views.map(view => `<button class="export-view" type="button" data-export-side="${view.side}" ${!ready || exportingMockups ? 'disabled' : ''}>Download ${view.label.toLowerCase()} PNG</button>`).join('');
+  exportActions.querySelectorAll('[data-export-side]').forEach(button => button.addEventListener('click', () => {
+    const view = views.find(item => item.side === button.dataset.exportSide);
+    if (view) downloadMockup(view);
+  }));
+  exportAllButton.hidden = views.length < 2;
+  exportAllButton.disabled = !ready || exportingMockups || views.length < 2;
+  if (!ready) exportStatus.textContent = 'Preparing the 3D previewâ€¦';
+  else if (!exportingMockups) exportStatus.textContent = views.length === 1 ? 'One print view is ready to download.' : `${views.length} print views are ready to download.`;
+}
+
+function setExportBusy(isBusy, message) {
+  exportingMockups = isBusy;
+  exportStatus.textContent = message;
+  exportActions.querySelectorAll('button').forEach(button => { button.disabled = isBusy || !modelLoaded || !glbData; });
+  exportAllButton.disabled = isBusy || !modelLoaded || !glbData || getExportViews().length < 2;
+}
+
+function ensureExportModelLoaded() {
+  if (exportModelLoaded) return Promise.resolve();
+  if (exportModelPromise) return exportModelPromise;
+  exportModelPromise = new Promise((resolve, reject) => {
+    const onLoad = () => {
+      exportModel.removeEventListener('load', onLoad);
+      exportModel.removeEventListener('error', onError);
+      exportModelLoaded = true;
+      resolve();
+    };
+    const onError = () => {
+      exportModel.removeEventListener('load', onLoad);
+      exportModel.removeEventListener('error', onError);
+      exportModelPromise = null;
+      reject(new Error('The export model could not be loaded.'));
+    };
+    exportModel.addEventListener('load', onLoad, { once: true });
+    exportModel.addEventListener('error', onError, { once: true });
+    exportModel.src = window.CUP_MODEL_DATA;
+  });
+  return exportModelPromise;
+}
+
+function nextRenderFrame() {
+  return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
+
+function blobToImage(blob) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(blob);
+    image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('The rendered mockup could not be decoded.')); };
+    image.src = url;
+  });
+}
+
+async function renderExportImage(view) {
+  await ensureExportModelLoaded();
+  exportModel.cameraOrbit = `${view.angle}deg 75deg 2.2m`;
+  exportModel.jumpCameraToGoal?.();
+  await nextRenderFrame();
+  if (typeof exportModel.toBlob !== 'function') throw new Error('PNG export is not available in this browser.');
+  const sceneBlob = await exportModel.toBlob({ mimeType: 'image/png', idealAspect: true });
+  if (!sceneBlob) throw new Error('The 3D renderer did not return an image.');
+  const sceneImage = await blobToImage(sceneBlob);
+  const canvas = document.createElement('canvas');
+  canvas.width = sceneImage.naturalWidth || sceneImage.width;
+  canvas.height = sceneImage.naturalHeight || sceneImage.height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f7f8f5';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const scale = Math.min(canvas.width * 0.92 / sceneImage.width, canvas.height * 0.92 / sceneImage.height);
+  const width = sceneImage.width * scale;
+  const height = sceneImage.height * scale;
+  ctx.drawImage(sceneImage, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('The PNG image could not be encoded.')), 'image/png'));
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function makeMockupFilename(side) {
+  return `swift-supply-everyday-ceramic-mug-${side}.png`;
+}
+
+function concatBytes(chunks) {
+  const size = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const result = new Uint8Array(size);
+  let offset = 0;
+  chunks.forEach(chunk => { result.set(chunk, offset); offset += chunk.length; });
+  return result;
+}
+
+function crc32(bytes) {
+  let crc = -1;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ -1) >>> 0;
+}
+
+async function createZip(files) {
+  const encoder = new TextEncoder();
+  const localChunks = [];
+  const centralChunks = [];
+  let localOffset = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.name);
+    const data = new Uint8Array(await file.blob.arrayBuffer());
+    const checksum = crc32(data);
+    const localHeader = new Uint8Array(30 + name.length);
+    const local = new DataView(localHeader.buffer);
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0x0800, true);
+    local.setUint16(8, 0, true); local.setUint16(10, 0, true); local.setUint16(12, 0, true);
+    local.setUint32(14, checksum, true); local.setUint32(18, data.length, true); local.setUint32(22, data.length, true);
+    local.setUint16(26, name.length, true); local.setUint16(28, 0, true); localHeader.set(name, 30);
+    localChunks.push(localHeader, data);
+
+    const centralHeader = new Uint8Array(46 + name.length);
+    const central = new DataView(centralHeader.buffer);
+    central.setUint32(0, 0x02014b50, true); central.setUint16(4, 20, true); central.setUint16(6, 20, true);
+    central.setUint16(8, 0x0800, true); central.setUint16(10, 0, true); central.setUint16(12, 0, true); central.setUint16(14, 0, true);
+    central.setUint32(16, checksum, true); central.setUint32(20, data.length, true); central.setUint32(24, data.length, true);
+    central.setUint16(28, name.length, true); central.setUint16(30, 0, true); central.setUint16(32, 0, true);
+    central.setUint16(34, 0, true); central.setUint16(36, 0, true); central.setUint32(38, 0, true);
+    central.setUint32(42, localOffset, true); centralHeader.set(name, 46); centralChunks.push(centralHeader);
+    localOffset += localHeader.length + data.length;
+  }
+  const centralDirectory = concatBytes(centralChunks);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true); endView.setUint16(4, 0, true); endView.setUint16(6, 0, true);
+  endView.setUint16(8, files.length, true); endView.setUint16(10, files.length, true);
+  endView.setUint32(12, centralDirectory.length, true); endView.setUint32(16, localOffset, true); endView.setUint16(20, 0, true);
+  return new Blob([concatBytes(localChunks), centralDirectory, end], { type: 'application/zip' });
+}
+
+async function generateMockupFiles(views) {
+  const textureData = createPrintTextureDataURL();
+  if (!textureData) throw new Error('The print texture is not ready.');
+  await ensureExportModelLoaded();
+  await applyPrintTextureTo(exportModel, textureData);
+  const files = [];
+  for (const view of views) {
+    exportStatus.textContent = `Rendering ${view.label.toLowerCase()} viewâ€¦`;
+    files.push({ name: makeMockupFilename(view.side), blob: await renderExportImage(view) });
+  }
+  return files;
+}
+
+async function downloadMockup(view) {
+  if (exportingMockups || !modelLoaded || !glbData) return;
+  setExportBusy(true, `Rendering ${view.label.toLowerCase()} viewâ€¦`);
+  try {
+    const [file] = await generateMockupFiles([view]);
+    downloadBlob(file.blob, file.name);
+    setExportBusy(false, `${view.label} PNG downloaded.`);
+  } catch (error) {
+    console.error(error);
+    setExportBusy(false, 'Could not export this view. Refresh and try again.');
+    showToast('The mockup could not be exported.');
+  }
+}
+
+exportAllButton.addEventListener('click', async () => {
+  const views = getExportViews();
+  if (exportingMockups || !modelLoaded || !glbData || views.length < 2) return;
+  setExportBusy(true, 'Rendering all print viewsâ€¦');
+  try {
+    const files = await generateMockupFiles(views);
+    const archive = await createZip(files);
+    downloadBlob(archive, 'swift-supply-everyday-ceramic-mug-mockups.zip');
+    setExportBusy(false, `${files.length} PNG mockups downloaded in a ZIP file.`);
+  } catch (error) {
+    console.error(error);
+    setExportBusy(false, 'Could not export all views. Refresh and try again.');
+    showToast('The mockups could not be exported.');
+  }
+});
+updateExportControls();
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+function getCategory(id) {
+  return catalogData.categories.find(category => category.id === id);
+}
+
+function getProduct(id) {
+  return catalogData.products.find(product => product.id === id && product.availability !== 'unpublished');
+}
+
+function productStatus(product) {
+  if (product.availability === 'customizable') return '3D customization available';
+  if (product.availability === 'quote-only') return 'Quotation only';
+  return 'Coming soon';
+}
+
+function productCard(product) {
+  const category = getCategory(product.category);
+  const label = product.availability === 'customizable' ? '3D preview available' : 'Product preview coming soon';
+  const action = product.availability === 'customizable' ? 'View product' : 'Product details';
+  return `<article class="catalog-card">
+    <div class="catalog-thumb" aria-hidden="true"><span class="catalog-thumb-mark">${product.availability === 'customizable' ? '3D' : 'S'}</span><span class="catalog-thumb-label">${label}</span></div>
+    <div class="catalog-card-body"><p class="catalog-card-kicker">${escapeHTML(category?.name || 'Swift Supply')}</p>
+      <h3>${escapeHTML(product.name)}</h3><span class="availability-chip" data-status="${escapeHTML(product.availability)}">${escapeHTML(productStatus(product))}</span>
+      <a class="card-link" href="#product/${encodeURIComponent(product.id)}">${action}<span aria-hidden="true">â†’</span></a>
+    </div>
+  </article>`;
+}
+
+function renderCatalog(categoryId = null) {
+  const visibleProducts = catalogData.products.filter(product => product.availability !== 'unpublished');
+  const category = categoryId ? getCategory(categoryId) : null;
+  if (categoryId && !category) {
+    location.hash = '#catalog';
+    return;
+  }
+
+  if (!category) {
+    const categoryCards = catalogData.categories.map(item => {
+      const count = visibleProducts.filter(product => product.category === item.id).length;
+      return `<a class="category-card" href="#catalog/${encodeURIComponent(item.id)}"><span>${String(count).padStart(2, '0')} products</span><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.summary)}</small></a>`;
+    }).join('');
+    const mug = visibleProducts.find(product => product.availability === 'customizable');
+    const featured = mug ? `<section><div class="catalog-section-heading"><div><h2>Ready to customize</h2><p>The live 3D product studio is available for this item.</p></div></div><div class="catalog-grid">${productCard(mug)}</div></section>` : '';
+    catalogPage.innerHTML = `<div class="catalog-shell">
+      <header class="catalog-intro"><div><span class="eyebrow"><span class="eyebrow-dot"></span> SWIFT SUPPLY CATALOGUE</span><h1>Products for your brand.</h1><p>Browse corporate merchandise and custom packaging. Each listing shows whether a product can be customized today or is still being prepared.</p></div><div class="catalog-count">${visibleProducts.length} listed products</div></header>
+      <section aria-labelledby="categories-heading"><div class="catalog-section-heading"><div><h2 id="categories-heading">Browse categories</h2><p>Choose a range to see its current product listings.</p></div></div><div class="category-grid">${categoryCards}</div></section>
+      ${featured}
+      <p class="catalog-page-footer">Only the ceramic mug currently has a tested 3D customizer. Other products are listed as coming soon until product details, print options and any required model are confirmed.</p>
+    </div>`;
+    document.title = 'Products | Swift Supply';
+    return;
+  }
+
+  const products = visibleProducts.filter(product => product.category === category.id);
+  const isPackaging = category.id === 'custom-packaging';
+  catalogPage.innerHTML = `<div class="catalog-shell">
+    <a class="catalog-back" href="#catalog">â† All products</a>
+    <header class="catalog-intro"><div><span class="eyebrow"><span class="eyebrow-dot"></span> ${isPackaging ? 'CUSTOM PACKAGING' : 'PRODUCT CATEGORY'}</span><h1>${escapeHTML(category.name)}.</h1><p>${escapeHTML(category.summary)} ${isPackaging ? 'Packaging materials, dimensions and printing requirements will be confirmed for each enquiry.' : ''}</p></div><div class="catalog-count">${products.length} listed products</div></header>
+    <section aria-label="${escapeHTML(category.name)} products"><div class="catalog-grid">${products.map(productCard).join('') || '<p class="catalog-empty">No products are published in this category yet.</p>'}</div></section>
+    <p class="catalog-page-footer">Coming soon listings are not currently orderable. Product availability and specifications will be updated as they are confirmed.</p>
+  </div>`;
+  document.title = `${category.name} | Swift Supply`;
+}
+
+function renderProduct(productId) {
+  const product = getProduct(productId);
+  if (!product) {
+    location.hash = '#catalog';
+    return;
+  }
+  const category = getCategory(product.category);
+  const isCustomizable = product.availability === 'customizable';
+  const specs = (product.specifications || []).map(spec => `<span>${escapeHTML(spec)}</span>`).join('');
+  const panelTitle = isCustomizable ? 'Start your design' : product.availability === 'quote-only' ? 'Quotation only' : 'This product is coming soon';
+  const panelBody = isCustomizable
+    ? `Minimum order ${product.minimumOrder} units. Preview the supplied model in the studio, then continue to the quote form.`
+    : 'We are preparing confirmed product information and branding options for this listing. It is not available to order yet.';
+  const action = isCustomizable
+    ? '<a class="continue" href="#studio">Customize in 3D <span>â†’</span></a>'
+    : `<a class="continue" href="#catalog/${encodeURIComponent(category.id)}">Browse ${escapeHTML(category.name)} <span>â†’</span></a>`;
+  catalogPage.innerHTML = `<div class="catalog-shell product-detail">
+    <a class="catalog-back" href="#catalog/${encodeURIComponent(category.id)}">â† ${escapeHTML(category.name)}</a>
+    <div class="product-detail-layout"><section><span class="product-status" data-status="${escapeHTML(product.availability)}">${escapeHTML(productStatus(product))}</span>
+      <h1>${escapeHTML(product.name)}.</h1><p>${escapeHTML(product.description || 'Product specifications, imagery and branding options have not been confirmed for this item yet.')}</p>
+      ${specs ? `<div class="product-specs" aria-label="Known product specifications">${specs}</div>` : ''}
+      ${isCustomizable ? '' : '<div class="coming-note"><strong>Availability is still being prepared.</strong><p>This page does not claim an unconfirmed model, product specification or print method.</p></div>'}
+    </section><aside class="product-panel"><h2>${panelTitle}</h2><p>${panelBody}</p>${action}</aside></div>
+    <p class="catalog-page-footer">${isCustomizable ? 'The design preview is available. Quote requests are not sent or saved by this prototype yet.' : 'We will add this product to the live range when its information and supply details are ready.'}</p>
+  </div>`;
+  document.title = `${product.name} | Swift Supply`;
+}
+
+function setActiveNavigation(route) {
+  document.querySelectorAll('[data-nav-route]').forEach(link => link.classList.toggle('active', link.dataset.navRoute === route));
+}
+
+function showCurrentRoute() {
+  const parts = decodeURIComponent(location.hash.slice(1) || 'studio').split('/');
+  const [route, id] = parts;
+  const quoteRoute = route === 'request-quote';
+  const howRoute = route === 'how';
+  const isCatalogRoute = route === 'catalog' || route === 'product';
+  studioPage.hidden = isCatalogRoute;
+  catalogPage.hidden = !isCatalogRoute;
+  document.querySelector('.preview-card')?.classList.remove('expanded');
+  primaryNav.classList.remove('is-open');
+  navToggle.setAttribute('aria-expanded', 'false');
+
+  if (route === 'product') {
+    setActiveNavigation(id === 'everyday-ceramic-mug' ? 'catalog' : 'catalog');
+    renderProduct(id);
+  } else if (route === 'catalog') {
+    setActiveNavigation(id === 'custom-packaging' ? 'packaging' : 'catalog');
+    renderCatalog(id || null);
+  } else {
+    setActiveNavigation(howRoute ? 'how' : quoteRoute ? 'quote' : 'studio');
+    document.title = 'Swift Supply â€” Corporate branded goods';
+    if (quoteRoute && !document.querySelector('#order-dialog').open) document.querySelector('#order-dialog').showModal();
+    if (howRoute) requestAnimationFrame(() => document.querySelector('#how')?.scrollIntoView({ behavior: 'smooth' }));
+  }
+  if (!howRoute) window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+navToggle.addEventListener('click', () => {
+  const expanded = navToggle.getAttribute('aria-expanded') !== 'true';
+  navToggle.setAttribute('aria-expanded', String(expanded));
+  primaryNav.classList.toggle('is-open', expanded);
+});
+window.addEventListener('hashchange', showCurrentRoute);
+showCurrentRoute();
+
