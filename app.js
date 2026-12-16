@@ -11,6 +11,8 @@ let toastTimer;
 let refreshTimer;
 let logoImage = null;
 let secondaryImage = null;
+let primaryArtworkFile = null;
+let secondaryArtworkFile = null;
 let secondaryPlacement = 'back';
 let selectedColor = '#ffffff';
 let selectedPlacement = 'front';
@@ -252,6 +254,7 @@ async function setPrimaryArtwork(file) {
   const image = await decodeArtwork(file);
   if (!image) return;
   logoImage = image;
+  primaryArtworkFile = file;
   uploadTitle.textContent = file.name;
   uploadHint.textContent = 'Click to replace';
   secondFileInput.disabled = false;
@@ -259,6 +262,7 @@ async function setPrimaryArtwork(file) {
   secondUploadLabel.setAttribute('aria-disabled', 'false');
   document.querySelector('#second-upload-hint').textContent = 'Optional Â· choose a different side';
   scheduleTexture();
+  window.SwiftBackend?.markDesignChanged();
   showToast('Logo wrapped onto the cup surface.');
 }
 fileInput.addEventListener('change', e => setPrimaryArtwork(e.target.files[0]));
@@ -271,18 +275,21 @@ secondFileInput.addEventListener('change', async e => {
   else if (selectedPlacement === 'leftRight') { selectedPlacement = 'left'; secondaryPlacement = 'right'; }
   else secondaryPlacement = singlePlacements.find(side => side !== selectedPlacement) || 'back';
   secondaryImage = image;
+  secondaryArtworkFile = file;
   document.querySelector('#second-design-name').textContent = file.name;
   document.querySelector('#second-upload-title').textContent = 'Replace second design';
   document.querySelector('#second-upload-hint').textContent = file.name;
   document.querySelector('#second-design-panel').hidden = false;
   updatePlacementControls();
   updateExportControls();
+  window.SwiftBackend?.markDesignChanged();
   cupModel.cameraOrbit = `${placementAngles[selectedPlacement]}deg 75deg 2.2m`;
   scheduleTexture();
   showToast(pairedPlacement === selectedPlacement ? 'Second design added on a separate side.' : 'Second design added. Paired placements are disabled.');
 });
 document.querySelector('#remove-second-design').addEventListener('click', () => {
   secondaryImage = null;
+  secondaryArtworkFile = null;
   secondaryPlacement = 'back';
   secondFileInput.value = '';
   document.querySelector('#second-design-panel').hidden = true;
@@ -290,6 +297,7 @@ document.querySelector('#remove-second-design').addEventListener('click', () => 
   document.querySelector('#second-upload-hint').textContent = 'Optional Â· choose a different side';
   updatePlacementControls();
   updateExportControls();
+  window.SwiftBackend?.markDesignChanged();
   scheduleTexture();
 });
 uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
@@ -302,10 +310,12 @@ document.querySelectorAll('.swatch').forEach(button => button.addEventListener('
   selectedColor = finishes[button.dataset.color];
   const mat = cupModel.model?.materials?.[0];
   mat?.pbrMetallicRoughness.setBaseColorFactor([1, 1, 1, 1]);
+  window.SwiftBackend?.markDesignChanged();
   scheduleTexture();
 }));
 document.querySelectorAll('.segmented button').forEach(button => button.addEventListener('click', () => {
   selectedPlacement = button.dataset.placement;
+  window.SwiftBackend?.markDesignChanged();
   updatePlacementControls();
   updateExportControls();
   cupModel.cameraOrbit = `${placementAngles[selectedPlacement]}deg 75deg 2.2m`;
@@ -314,6 +324,7 @@ document.querySelectorAll('.segmented button').forEach(button => button.addEvent
 document.querySelectorAll('.secondary-side-options [data-secondary-placement]').forEach(button => button.addEventListener('click', () => {
   if (!secondaryImage || button.dataset.secondaryPlacement === selectedPlacement) return;
   secondaryPlacement = button.dataset.secondaryPlacement;
+  window.SwiftBackend?.markDesignChanged();
   updatePlacementControls();
   updateExportControls();
   cupModel.cameraOrbit = `${placementAngles[secondaryPlacement]}deg 75deg 2.2m`;
@@ -325,6 +336,7 @@ document.querySelector('#logo-size').addEventListener('input', e => {
   // more range so Large can use almost the full printable cup panel.
   logoScale = value <= 100 ? 0.6 + (value - 60) * 0.01 : 1 + (value - 100) / 30;
   document.querySelector('#size-value').textContent = value < 83 ? 'Small' : value > 112 ? 'Large' : 'Medium';
+  window.SwiftBackend?.markDesignChanged();
   scheduleTexture();
 });
 document.querySelector('#reset-view').addEventListener('click', () => { cupModel.cameraOrbit = '-15deg 75deg 2.2m'; });
@@ -333,7 +345,10 @@ document.querySelector('.icon-button').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(location.href); showToast('Studio link copied. Your design is ready to share.'); }
   catch { showToast('Your design is ready to share.'); }
 });
-document.querySelector('#continue-button').addEventListener('click', () => document.querySelector('#order-dialog').showModal());
+document.querySelector('#continue-button').addEventListener('click', () => {
+  if (window.SwiftBackend) window.SwiftBackend.startQuoteRequest();
+  else document.querySelector('#order-dialog').showModal();
+});
 const quantityInput = document.querySelector('#order-quantity');
 function updateEstimate() {
   const quantity = Math.max(20, Number(quantityInput.value) || 20); quantityInput.value = quantity;
@@ -344,7 +359,7 @@ function updateEstimate() {
 quantityInput.addEventListener('input', updateEstimate);
 document.querySelector('#order-form').addEventListener('submit', e => {
   e.preventDefault();
-  document.querySelector('#quote-submit-status').textContent = 'This request has not been sent or saved. Online quote submission is coming in a later phase.';
+  window.SwiftBackend?.submitQuoteRequest(e);
 });
 document.querySelector('#close-dialog').addEventListener('click', () => document.querySelector('#order-dialog').close());
 updateEstimate();
@@ -690,7 +705,10 @@ function showCurrentRoute() {
   } else {
     setActiveNavigation(howRoute ? 'how' : quoteRoute ? 'quote' : 'studio');
     document.title = 'Swift Supply â€” Corporate branded goods';
-    if (quoteRoute && !document.querySelector('#order-dialog').open) document.querySelector('#order-dialog').showModal();
+    if (quoteRoute && !document.querySelector('#order-dialog').open) {
+      if (window.SwiftBackend) window.SwiftBackend.startQuoteRequest();
+      else document.querySelector('#order-dialog').showModal();
+    }
     if (howRoute) requestAnimationFrame(() => document.querySelector('#how')?.scrollIntoView({ behavior: 'smooth' }));
   }
   if (!howRoute) window.scrollTo({ top: 0, behavior: 'instant' });

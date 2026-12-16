@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="brand.css" />
   <link rel="stylesheet" href="dialog.css" />
+  <link rel="stylesheet" href="account.css" />
   <link rel="stylesheet" href="model.css" />
   <link rel="stylesheet" href="placement.css" />
   <link rel="stylesheet" href="second-design.css" />
@@ -30,7 +31,7 @@
       <a data-nav-route="how" href="#how">How it works</a>
     </nav>
     <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
-    <a class="account" href="#request-quote">Request a quote <span aria-hidden="true">â†’</span></a>
+    <button class="account" id="account-button" type="button">Sign in <span aria-hidden="true">â†—</span></button>
   </header>
 
   <main id="studio">
@@ -41,7 +42,7 @@
 
     <section class="studio-grid">
       <aside class="panel settings">
-        <div class="panel-heading"><div><span class="label">YOUR DESIGN</span><h2>Build your mug</h2></div><span class="saved"><span></span> Saved</span></div>
+        <div class="panel-heading"><div><span class="label">YOUR DESIGN</span><h2>Build your mug</h2></div><span class="saved" id="design-save-status"><span></span> Not saved</span></div>
         <div class="field-block">
           <div class="field-title"><span class="num">1</span><div><strong>Add your logo</strong><small>PNG or JPG Â· transparent PNG recommended</small></div></div>
           <label class="upload" for="logo-file" id="upload-zone"><input id="logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden><span class="upload-icon">â†‘</span><span class="upload-copy"><strong id="upload-title">Drop your logo here</strong><small id="upload-hint">or <u>browse files</u></small></span><span class="upload-type">PNG Â· JPG</span></label>
@@ -106,7 +107,7 @@
             </div>
             <div class="scene-caption"><span>DRAG TO ROTATE</span><span class="caption-line"></span><span>SCROLL TO ZOOM</span></div>
           </div>
-          <div class="preview-bottom"><div><span class="product-kicker">YOUR CANVAS</span><h3>Everyday ceramic mug</h3><p>330 ml <span>Â·</span> White ceramic <span>Â·</span> Full-colour print</p></div><button class="icon-button" title="Share design" aria-label="Share design">â†—</button></div>
+          <div class="preview-bottom"><div><span class="product-kicker">YOUR CANVAS</span><h3>Everyday ceramic mug</h3><p>330 ml <span>Â·</span> White ceramic <span>Â·</span> Full-colour print</p></div><div class="preview-bottom-actions"><button class="save-design" id="save-design" type="button">Save design</button><button class="icon-button" title="Share design" aria-label="Share design">â†—</button></div></div>
         </div>
         <div class="order-strip"><div class="order-symbol">âœ³</div><div class="order-copy"><strong>Made for teams, not shelves.</strong><span>Premium print quality. Thoughtful bulk pricing.</span></div><div class="min-order"><span>MINIMUM ORDER</span><strong>20 <small>units</small></strong></div><button class="continue" id="continue-button">Build an order <span>â†’</span></button></div>
       </section>
@@ -114,6 +115,42 @@
     <section class="below-fold" id="how"><span class="eyebrow">FROM IDEA TO IN-HAND</span><p>Preview your branding, get a quote for your team, and weâ€™ll make every piece feel like it belongs.</p><a href="#catalog">Explore the catalog <span>â†—</span></a></section>
   </main>
   <main class="catalog-page" id="catalog-view" hidden></main>
+  <dialog class="account-dialog" id="account-dialog">
+    <div class="account-dialog-shell">
+      <button class="dialog-close" id="close-account-dialog" type="button" aria-label="Close">Ã—</button>
+      <section id="auth-view">
+        <span class="eyebrow"><span class="eyebrow-dot"></span> SWIFT SUPPLY ACCOUNT</span>
+        <h2 id="auth-heading">Welcome back.</h2>
+        <p class="dialog-intro" id="auth-intro">Sign in to save designs and manage your team quotes.</p>
+        <div class="auth-mode-tabs" role="group" aria-label="Account access"><button type="button" class="active" data-auth-mode="signin">Sign in</button><button type="button" data-auth-mode="signup">Create account</button></div>
+        <form id="auth-form">
+          <label class="form-label auth-extra" id="auth-contact-field" hidden>Contact name<input name="contact_name" autocomplete="name" /></label>
+          <label class="form-label auth-extra" id="auth-company-field" hidden>Company name<input name="company_name" autocomplete="organization" /></label>
+          <label class="form-label">Work email<input name="email" type="email" autocomplete="email" required placeholder="you@company.com" /></label>
+          <label class="form-label">Password<input name="password" type="password" minlength="8" autocomplete="current-password" required placeholder="At least 8 characters" /></label>
+          <button class="submit-order" id="auth-submit" type="submit">Sign in <span>â†’</span></button>
+          <small class="form-note" id="auth-status" aria-live="polite">Your designs and artwork are private to your account.</small>
+        </form>
+      </section>
+      <section id="account-view" hidden>
+        <span class="eyebrow"><span class="eyebrow-dot"></span> YOUR ACCOUNT</span>
+        <h2>Welcome, <span id="account-name">there</span>.</h2>
+        <p class="dialog-intro" id="account-email"></p>
+        <form class="profile-form" id="profile-form">
+          <label class="form-label">Contact name<input name="contact_name" autocomplete="name" /></label>
+          <label class="form-label">Company name<input name="company_name" autocomplete="organization" /></label>
+          <button class="secondary-action" type="submit">Save company details</button>
+          <small class="form-note" id="profile-status" aria-live="polite"></small>
+        </form>
+        <div class="account-lists">
+          <section><h3>Saved designs</h3><div id="saved-designs" class="account-list"><p class="empty-list">Loading your designsâ€¦</p></div></section>
+          <section><h3>Quote requests</h3><div id="quote-history" class="account-list"><p class="empty-list">Loading your quotesâ€¦</p></div></section>
+          <section><h3>Orders</h3><div id="order-history" class="account-list"><p class="empty-list">Loading your ordersâ€¦</p></div></section>
+        </div>
+        <button class="sign-out" id="sign-out" type="button">Sign out</button>
+      </section>
+    </div>
+  </dialog>
   <dialog class="order-dialog" id="order-dialog">
     <form id="order-form">
       <button class="dialog-close" id="close-dialog" type="button" aria-label="Close">Ã—</button>
@@ -121,17 +158,21 @@
       <h2>Make it a mug moment.</h2>
       <p class="dialog-intro">Tell us a little about your order. Weâ€™ll come back with a tailored quote and delivery timing.</p>
       <label class="form-label">Company name<input required name="company" placeholder="Your company" /></label>
+      <label class="form-label">Contact name<input required name="contact_name" autocomplete="name" placeholder="Your name" /></label>
       <div class="form-row"><label class="form-label">Work email<input required type="email" name="email" placeholder="you@company.com" /></label><label class="form-label quantity-label">Quantity <small>Min. 20</small><input id="order-quantity" type="number" name="quantity" min="20" value="20" required /></label></div>
       <div class="estimate-box"><div><span>ESTIMATED TOTAL</span><strong id="estimate">R2,500</strong><small id="unit-estimate">R125 / mug Â· estimated</small></div><span class="estimate-note">Final pricing confirmed<br />with your quote</span></div>
       <button class="submit-order" type="submit">Request my bulk quote <span>â†’</span></button>
-      <small class="form-note" id="quote-submit-status" aria-live="polite">Preview only: quote requests are not sent or saved yet.</small>
+      <small class="form-note" id="quote-submit-status" aria-live="polite">Sign in to save your design and submit a bulk quote request.</small>
     </form>
   </dialog>
   <div class="toast" id="toast" role="status"></div>
   <div class="export-stage" id="export-stage" aria-hidden="true"><model-viewer id="export-model" reveal="auto" loading="eager" shadow-intensity="0.8" exposure="1" environment-image="neutral" camera-orbit="-15deg 75deg 2.2m" field-of-view="30deg"></model-viewer></div>
   <script src="cup-model.js"></script>
   <script src="catalog.js"></script>
-  <script src="app.js?v=swift-supply-phase3-v1"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="app.js?v=swift-supply-phase4-v1"></script>
+  <script src="backend.js?v=swift-supply-phase4-v1"></script>
 </body>
 </html>
 

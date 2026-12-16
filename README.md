@@ -1,35 +1,41 @@
 # Swift Supply
 
-A static, mobile-friendly B2B branded merchandise and packaging catalogue with a 3D ceramic mug customizer.
+Swift Supply is a B2B branded merchandise studio. Customers can preview artwork on an interactive 3D ceramic mug, save designs, and submit bulk quote requests.
 
-## Open it
+## Customer features
 
-Open `index.html` in a browser. There is no build step. The 3D viewer loads from Google's `<model-viewer>` CDN, so an internet connection is needed.
+- Upload a PNG, JPG, or WebP company logo and view it wrapped on the supplied mug model.
+- Choose front, back, left, right, or paired print locations. A second artwork file can be assigned to a separate side.
+- Adjust the logo scale and export high-resolution mockup PNGs.
+- Create an email-and-password account, save company details, and reopen saved mug designs.
+- Save original artwork and generated mockups in a private Supabase Storage bucket.
+- Request a quote for at least 20 mugs, then view quote status and accepted orders in the account page.
+- Accept a quote after Swift Supply issues it; accepting creates an order record from the quote items.
 
-## Current features
+## Supabase
 
-- Upload PNG, JPG or WebP logo artwork (up to 12 MB), with an optional second design for another mug side.
-- Preview the supplied GLB mug model; drag to rotate and scroll to zoom.
-- Apply artwork to the cup's UV-mapped base-colour texture, keeping the print on the cup wall and away from the handle.
-- Choose white ceramic, logo size, and front, back, left, right, front + back, or left + right placement. Paired placements turn off while two designs are loaded.
-- Browse eight catalogue categories with 58 product records, including the merchandise and packaging items from the expansion brief.
-- Open a product-specific information page. Only the everyday ceramic mug is currently marked as 3D customizable; other products are labelled coming soon until their details or models are confirmed.
-- Export the current mug design as separate PNG views for its configured print sides. â€œDownload allâ€ packages the separate PNGs into a ZIP file. Export code uses `<model-viewer>`'s render capture API; actual browser export verification is still pending.
-- View a 20-unit minimum and an indicative mug estimate.
+The schema and quote functions are tracked under `supabase/migrations/` and have been applied to the connected Swift Supply project. They create customer profiles, designs, design files, quote requests and items, and orders and items. Row-level security limits customer records and private artwork to their owner. The artwork bucket accepts PNG, JPG, and WebP files up to 15 MB.
 
-## Current limits
+`supabase-config.js` contains the project URL and a browser-safe publishable key. Publishable keys are designed for client apps; row-level security protects customer data. Do not put a Supabase secret or service-role key in this repository.
 
-- The quote form is a front-end preview. It does not send or save quote requests.
-- There is no authentication, customer dashboard, administrator dashboard, database or persistent artwork storage yet. Designs and uploaded files stay in page memory until the page is refreshed or closed.
-- Products without confirmed specifications, imagery or models are browseable placeholders and cannot be customized or ordered.
-- The catalogue is configured in `catalog.js`; there is no admin product editor yet.
+The Supabase Auth redirect allowlist includes the Swift Supply Vercel preview pattern and `http://localhost:3000/**`. The project site URL remains `http://localhost:3000` as the fallback. For a production domain, add that domain to the Auth redirect allowlist and set it as the site URL.
 
-## Main files
+## Quote workflow
 
-- `index.html` â€” studio and page shell.
-- `app.js` â€” mug customization, 3D mockup export and page routing.
-- `catalog.js` â€” product categories and availability records.
-- `catalog.css` / `export.css` â€” catalogue and export layouts.
-- `assets/cup.glb` â€” supplied source mug model.
-- `cup-model.js` â€” embedded model data used by the existing customizer.
+Customer requests are saved with `pending_review` status. Staff review `public.quote_requests` and `public.quote_items`, then issue a quote with the approved amount and expiration. A customer can accept an issued quote from their account; the `accept_swift_quote` function creates the order and copies the quote items. Staff status updates currently happen in Supabase; an internal quote-management screen and email notifications have not been built yet.
+
+Admin access is based on the Supabase Auth `app_metadata.role` claim set to `admin`. Set that claim only from a trusted server-side or Supabase admin tool. The client app never promotes users to admin.
+
+## Project files
+
+- `index.html` - studio, catalogue, quote form, and account dialog.
+- `app.js` - mug customization, 3D mockup exports, and catalogue routing.
+- `backend.js` - Supabase authentication, design persistence, customer dashboard, and quote workflow.
+- `catalog.js` - product categories and availability records.
+- `supabase/migrations/` - database schema, access policies, and quote acceptance function.
+- `assets/cup.glb` and `cup-model.js` - supplied mug model and embedded model data.
+
+## Current scope
+
+Only the everyday ceramic mug has a tested 3D customizer. Other catalogue entries are informational placeholders until their specifications and models are confirmed. Prices are indicative estimates; quote prices are confirmed by Swift Supply. Payment collection, production tracking, fulfillment updates, and a native iOS/Android app are future work.
 
